@@ -1,0 +1,172 @@
+import React, { useState, useRef } from 'react';
+import {
+  StyleSheet,
+  View,
+  FlatList,
+  Pressable,
+  Text,
+  SafeAreaView,
+  ScrollView,
+  Dimensions,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
+} from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import PhoneStatusBar from '../components/PhoneStatusBar';
+import PageDots from '../components/PageDots';
+import AppIcon from '../components/AppIcon';
+import Dock from '../components/Dock';
+import AppLibrary from '../components/AppLibrary';
+import NotificationCenter from '../components/NotificationCenter';
+import ControlCenter from '../components/ControlCenter';
+import AppScreen from './AppScreen';
+import { apps as initialApps, dockApps, AppItem } from '../data/apps';
+import { theme } from '../theme/theme';
+
+const { width } = Dimensions.get('window');
+
+export default function HomeScreen() {
+  const [apps, setApps] = useState<AppItem[]>(initialApps);
+  const [editing, setEditing] = useState(false);
+  const [page, setPage] = useState(0);
+  const [activeApp, setActiveApp] = useState<AppItem | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [controlOpen, setControlOpen] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+
+  const removeApp = (id: string) => {
+    setApps((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const openApp = (app: AppItem) => {
+    if (editing) return;
+    setActiveApp(app);
+  };
+
+  const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const idx = Math.round(e.nativeEvent.contentOffset.x / width);
+    setPage(idx);
+  };
+
+  // Swipe down anywhere in the left half of the status-bar strip -> Notification Center
+  const notifSwipe = Gesture.Pan().onEnd((e) => {
+    if (e.translationY > 25) setNotifOpen(true);
+  });
+
+  // Swipe down anywhere in the right half of the status-bar strip -> Control Center
+  const controlSwipe = Gesture.Pan().onEnd((e) => {
+    if (e.translationY > 25) setControlOpen(true);
+  });
+
+  return (
+    <View style={styles.container}>
+      <LinearGradient
+        colors={[theme.colors.wallpaperTop, theme.colors.wallpaperBottom]}
+        style={StyleSheet.absoluteFill}
+      />
+
+      <Pressable style={styles.container} onPress={() => editing && setEditing(false)}>
+        <SafeAreaView style={styles.container}>
+          <PhoneStatusBar />
+
+          {/* Invisible gesture strip: swipe-down or tap left = notifications, right = control center */}
+          <View style={styles.gestureRow} pointerEvents="box-none">
+            <GestureDetector gesture={notifSwipe}>
+              <Pressable style={styles.gestureZone} onPress={() => setNotifOpen(true)} />
+            </GestureDetector>
+            <GestureDetector gesture={controlSwipe}>
+              <Pressable style={styles.gestureZone} onPress={() => setControlOpen(true)} />
+            </GestureDetector>
+          </View>
+
+          <View style={styles.header}>
+            {editing && (
+              <Pressable onPress={() => setEditing(false)} style={styles.doneButton}>
+                <Text style={styles.doneText}>Done</Text>
+              </Pressable>
+            )}
+          </View>
+
+          <ScrollView
+            ref={scrollRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={onScrollEnd}
+            scrollEnabled={!editing}
+          >
+            <View style={{ width }}>
+              <FlatList
+                data={apps}
+                keyExtractor={(item) => item.id}
+                numColumns={4}
+                columnWrapperStyle={styles.gridRow}
+                contentContainerStyle={styles.grid}
+                scrollEnabled={!editing}
+                renderItem={({ item }) => (
+                  <AppIcon
+                    app={item}
+                    editing={editing}
+                    onLongPress={() => setEditing(true)}
+                    onDelete={() => removeApp(item.id)}
+                    onPress={() => openApp(item)}
+                  />
+                )}
+              />
+            </View>
+            <View style={{ width }}>
+              <AppLibrary apps={[...initialApps, ...dockApps]} onOpenApp={openApp} />
+            </View>
+          </ScrollView>
+
+          <PageDots count={2} active={page} />
+          <Dock editing={editing} onAppPress={openApp} />
+        </SafeAreaView>
+      </Pressable>
+
+      {activeApp && <AppScreen app={activeApp} onClose={() => setActiveApp(null)} />}
+      <NotificationCenter visible={notifOpen} onClose={() => setNotifOpen(false)} />
+      <ControlCenter visible={controlOpen} onClose={() => setControlOpen(false)} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  gestureRow: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 50,
+    flexDirection: 'row',
+    zIndex: 5,
+  },
+  gestureZone: { flex: 1 },
+  header: {
+    height: 36,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+  },
+  doneButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.2)',
+  },
+  doneText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+  grid: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+  },
+  gridRow: {
+    justifyContent: 'space-between',
+  },
+});
