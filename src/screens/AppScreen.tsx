@@ -1,46 +1,88 @@
-import React from 'react';
-import { StyleSheet, View, Text, Pressable } from 'react-native';
+import React, { useEffect } from 'react';
+import { StyleSheet, View, Text, Pressable, Dimensions } from 'react-native';
 import Animated, {
-  SlideInUp,
-  SlideOutDown,
   useSharedValue,
   useAnimatedStyle,
   withTiming,
   runOnJS,
+  interpolate,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { AppItem } from '../data/apps';
+import { IconRect } from '../components/AppIcon';
 import { appScreens } from '../apps';
 import { theme } from '../theme/theme';
 
-export default function AppScreen({ app, onClose }: { app: AppItem; onClose: () => void }) {
-  const translateY = useSharedValue(0);
+const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
+
+export default function AppScreen({
+  app,
+  originRect,
+  onClose,
+}: {
+  app: AppItem;
+  originRect?: IconRect;
+  onClose: () => void;
+}) {
   const Content = appScreens[app.id];
+
+  // Fallback: if we somehow don't have the tapped icon's position (e.g. it
+  // was opened programmatically), zoom in from the center of the screen
+  // instead of guessing a side.
+  const rect: IconRect = originRect ?? {
+    x: SCREEN_W / 2 - 5,
+    y: SCREEN_H / 2 - 5,
+    width: 10,
+    height: 10,
+  };
+
+  const initialScale = Math.max(rect.width / SCREEN_W, rect.height / SCREEN_H, 0.12);
+  const initialTx = rect.x + rect.width / 2 - SCREEN_W / 2;
+  const initialTy = rect.y + rect.height / 2 - SCREEN_H / 2;
+
+  // progress: 0 = shrunk down sitting exactly on top of the icon, 1 = fullscreen
+  const progress = useSharedValue(0);
+  // live finger-drag offset used only for the swipe-down-to-close gesture
+  const dragY = useSharedValue(0);
+
+  useEffect(() => {
+    progress.value = withTiming(1, { duration: 340 });
+  }, []);
+
+  const closeAnimated = () => {
+    dragY.value = withTiming(0, { duration: 260 });
+    progress.value = withTiming(0, { duration: 260 }, (finished) => {
+      if (finished) runOnJS(onClose)();
+    });
+  };
 
   const pan = Gesture.Pan()
     .onUpdate((e) => {
-      if (e.translationY > 0) translateY.value = e.translationY;
+      if (e.translationY > 0) dragY.value = e.translationY;
     })
     .onEnd((e) => {
       if (e.translationY > 120) {
-        translateY.value = withTiming(800, { duration: 200 }, () => runOnJS(onClose)());
+        runOnJS(closeAnimated)();
       } else {
-        translateY.value = withTiming(0, { duration: 200 });
+        dragY.value = withTiming(0, { duration: 200 });
       }
     });
 
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: translateY.value }],
-  }));
+  const animatedStyle = useAnimatedStyle(() => {
+    const scale = interpolate(progress.value, [0, 1], [initialScale, 1]);
+    const tx = interpolate(progress.value, [0, 1], [initialTx, 0]);
+    const ty = interpolate(progress.value, [0, 1], [initialTy, 0]);
+    const opacity = interpolate(progress.value, [0, 1], [0, 1]);
+    return {
+      opacity,
+      transform: [{ translateX: tx }, { translateY: ty + dragY.value }, { scale }],
+    };
+  });
 
   return (
-    <Animated.View
-      entering={SlideInUp.duration(260)}
-      exiting={SlideOutDown.duration(220)}
-      style={[StyleSheet.absoluteFill, styles.screen, animatedStyle]}
-    >
+    <Animated.View style={[StyleSheet.absoluteFill, styles.screen, animatedStyle]}>
       <LinearGradient
         colors={[theme.colors.wallpaperTop, theme.colors.wallpaperBottom]}
         style={StyleSheet.absoluteFill}
@@ -55,7 +97,7 @@ export default function AppScreen({ app, onClose }: { app: AppItem; onClose: () 
               </LinearGradient>
               <Text style={styles.title}>{app.name}</Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={10}>
+            <Pressable onPress={closeAnimated} hitSlop={10}>
               <Ionicons name="close-circle" size={26} color="rgba(255,255,255,0.6)" />
             </Pressable>
           </View>
@@ -67,7 +109,7 @@ export default function AppScreen({ app, onClose }: { app: AppItem; onClose: () 
 }
 
 const styles = StyleSheet.create({
-  screen: { zIndex: 20 },
+  screen: { zIndex: 20, borderRadius: 24, overflow: 'hidden' },
   header: { paddingTop: 54, paddingHorizontal: 16, paddingBottom: 10 },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)', alignSelf: 'center', marginBottom: 12 },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },

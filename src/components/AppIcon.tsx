@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Pressable, Text, StyleSheet } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { Pressable, Text, StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -13,12 +13,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
 import { AppItem } from '../data/apps';
 
+export type IconRect = { x: number; y: number; width: number; height: number };
+
 type Props = {
   app: AppItem;
   editing: boolean;
   onLongPress: () => void;
   onDelete: () => void;
-  onPress?: () => void;
+  // Reports the icon's on-screen rect (measured at tap time) so the caller
+  // can animate the app screen zooming in from this exact spot.
+  onPress?: (rect: IconRect) => void;
   hideLabel?: boolean;
 };
 
@@ -27,6 +31,7 @@ const ICON_SIZE = 62;
 export default function AppIcon({ app, editing, onLongPress, onDelete, onPress, hideLabel }: Props) {
   const rotation = useSharedValue(0);
   const pressScale = useSharedValue(1);
+  const wrapperRef = useRef<View>(null);
 
   useEffect(() => {
     if (editing) {
@@ -55,13 +60,23 @@ export default function AppIcon({ app, editing, onLongPress, onDelete, onPress, 
     transform: [{ rotate: `${rotation.value}deg` }, { scale: pressScale.value }],
   }));
 
+  const handlePress = () => {
+    if (editing) return;
+    if (!onPress) return;
+    // Measure the icon's live position in the window right as it's tapped,
+    // so the app screen can zoom in from exactly here instead of just
+    // fading/sliding in from an arbitrary edge.
+    wrapperRef.current?.measureInWindow((x, y, width, height) => {
+      onPress({ x, y, width, height });
+    });
+  };
+
   return (
     <Pressable
+      ref={wrapperRef}
       onLongPress={onLongPress}
       delayLongPress={350}
-      onPress={() => {
-        if (!editing) onPress?.();
-      }}
+      onPress={handlePress}
       onPressIn={() => {
         pressScale.value = withTiming(0.92, { duration: 100 });
       }}

@@ -1,32 +1,101 @@
-import React from 'react';
-import { StyleSheet, View, Text, Pressable } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { StyleSheet, View, Text, Pressable, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import GlassCard from '../components/GlassCard';
-import { usePhone } from '../state/PhoneContext';
 import { theme } from '../theme/theme';
 
-const conditionFor = (temp: number) => {
-  if (temp > 85) return { label: 'Sunny', icon: 'sunny' as const };
-  if (temp > 65) return { label: 'Partly Cloudy', icon: 'partly-sunny' as const };
-  if (temp > 50) return { label: 'Cloudy', icon: 'cloud' as const };
-  return { label: 'Rainy', icon: 'rainy' as const };
+// Open-Meteo: free, no API key required.
+const LOCATIONS = [
+  { name: 'Cupertino', lat: 37.323, lon: -122.032 },
+  { name: 'New Delhi', lat: 28.6139, lon: 77.209 },
+  { name: 'Tokyo', lat: 35.6762, lon: 139.6503 },
+];
+
+const WEATHER_CODE_MAP: Record<number, { label: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  0: { label: 'Clear Sky', icon: 'sunny' },
+  1: { label: 'Mostly Clear', icon: 'sunny' },
+  2: { label: 'Partly Cloudy', icon: 'partly-sunny' },
+  3: { label: 'Overcast', icon: 'cloud' },
+  45: { label: 'Fog', icon: 'cloud' },
+  48: { label: 'Fog', icon: 'cloud' },
+  51: { label: 'Light Drizzle', icon: 'rainy' },
+  61: { label: 'Rain', icon: 'rainy' },
+  63: { label: 'Rain', icon: 'rainy' },
+  65: { label: 'Heavy Rain', icon: 'rainy' },
+  71: { label: 'Snow', icon: 'snow' },
+  80: { label: 'Rain Showers', icon: 'rainy' },
+  95: { label: 'Thunderstorm', icon: 'thunderstorm' },
 };
 
+function describe(code: number) {
+  return WEATHER_CODE_MAP[code] ?? { label: 'Unknown', icon: 'cloud' as const };
+}
+
 export default function Weather() {
-  const { weatherTemp, refreshWeather } = usePhone();
-  const condition = conditionFor(weatherTemp);
+  const [locationIndex, setLocationIndex] = useState(0);
+  const [data, setData] = useState<{ temp: number; wind: number; code: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
+
+  const location = LOCATIONS[locationIndex];
+
+  const fetchWeather = async () => {
+    setLoading(true);
+    setError(false);
+    try {
+      const res = await fetch(
+        `https://api.open-meteo.com/v1/forecast?latitude=${location.lat}&longitude=${location.lon}&current_weather=true`
+      );
+      const json = await res.json();
+      setData({
+        temp: Math.round(json.current_weather.temperature),
+        wind: Math.round(json.current_weather.windspeed),
+        code: json.current_weather.weathercode,
+      });
+    } catch (e) {
+      setError(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchWeather();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locationIndex]);
+
+  const condition = data ? describe(data.code) : null;
 
   return (
     <View style={{ flex: 1, paddingTop: 20 }}>
       <GlassCard radius={26} style={styles.card}>
-        <Text style={styles.city}>Cupertino</Text>
-        <Ionicons name={condition.icon} size={56} color="#fff" style={{ marginVertical: 12 }} />
-        <Text style={styles.temp}>{weatherTemp}°</Text>
-        <Text style={styles.condition}>{condition.label}</Text>
-        <Pressable style={styles.refreshButton} onPress={refreshWeather}>
+        <Text style={styles.city}>{location.name}</Text>
+
+        {loading && <ActivityIndicator color="#fff" style={{ marginVertical: 24 }} />}
+
+        {!loading && error && <Text style={styles.condition}>Couldn't reach the weather service</Text>}
+
+        {!loading && !error && data && condition && (
+          <>
+            <Ionicons name={condition.icon} size={56} color="#fff" style={{ marginVertical: 12 }} />
+            <Text style={styles.temp}>{data.temp}°C</Text>
+            <Text style={styles.condition}>{condition.label}</Text>
+            <Text style={styles.wind}>Wind {data.wind} km/h</Text>
+          </>
+        )}
+
+        <Pressable style={styles.refreshButton} onPress={fetchWeather}>
           <Ionicons name="refresh" size={16} color="#fff" />
           <Text style={styles.refreshText}>Refresh</Text>
         </Pressable>
+
+        <View style={styles.cityRow}>
+          {LOCATIONS.map((loc, i) => (
+            <Pressable key={loc.name} onPress={() => setLocationIndex(i)} style={styles.cityChip}>
+              <Text style={[styles.cityChipText, i === locationIndex && styles.cityChipActive]}>{loc.name}</Text>
+            </Pressable>
+          ))}
+        </View>
       </GlassCard>
     </View>
   );
@@ -36,7 +105,8 @@ const styles = StyleSheet.create({
   card: { padding: 28, alignItems: 'center' },
   city: { color: '#fff', fontSize: 22, fontWeight: '600' },
   temp: { color: '#fff', fontSize: 48, fontWeight: '200' },
-  condition: { color: theme.colors.textDim, marginBottom: 18 },
+  condition: { color: theme.colors.textDim, marginBottom: 6 },
+  wind: { color: theme.colors.textDim, marginBottom: 18, fontSize: 12 },
   refreshButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -44,6 +114,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 18,
+    marginBottom: 16,
   },
   refreshText: { color: '#fff', marginLeft: 6, fontWeight: '600' },
+  cityRow: { flexDirection: 'row' },
+  cityChip: { paddingHorizontal: 10, paddingVertical: 6 },
+  cityChipText: { color: 'rgba(255,255,255,0.5)', fontSize: 12 },
+  cityChipActive: { color: '#fff', fontWeight: '700' },
 });

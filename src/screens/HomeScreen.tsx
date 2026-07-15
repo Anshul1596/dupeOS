@@ -2,7 +2,6 @@ import React, { useState, useRef } from 'react';
 import {
   StyleSheet,
   View,
-  FlatList,
   Pressable,
   Text,
   SafeAreaView,
@@ -15,7 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import PhoneStatusBar from '../components/PhoneStatusBar';
 import PageDots from '../components/PageDots';
-import AppIcon from '../components/AppIcon';
+import AppIcon, { IconRect } from '../components/AppIcon';
 import Dock from '../components/Dock';
 import AppLibrary from '../components/AppLibrary';
 import NotificationCenter from '../components/NotificationCenter';
@@ -26,11 +25,19 @@ import { theme } from '../theme/theme';
 
 const { width } = Dimensions.get('window');
 
+type ActiveApp = { app: AppItem; rect?: IconRect };
+
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
 export default function HomeScreen() {
   const [apps, setApps] = useState<AppItem[]>(initialApps);
   const [editing, setEditing] = useState(false);
   const [page, setPage] = useState(0);
-  const [activeApp, setActiveApp] = useState<AppItem | null>(null);
+  const [activeApp, setActiveApp] = useState<ActiveApp | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [controlOpen, setControlOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -39,9 +46,9 @@ export default function HomeScreen() {
     setApps((prev) => prev.filter((a) => a.id !== id));
   };
 
-  const openApp = (app: AppItem) => {
+  const openApp = (app: AppItem, rect?: IconRect) => {
     if (editing) return;
-    setActiveApp(app);
+    setActiveApp({ app, rect });
   };
 
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -49,15 +56,17 @@ export default function HomeScreen() {
     setPage(idx);
   };
 
-  // Swipe down anywhere in the left half of the status-bar strip -> Notification Center
+  // Swipe down on the left half of the status-bar strip -> Notification Center
   const notifSwipe = Gesture.Pan().onEnd((e) => {
     if (e.translationY > 25) setNotifOpen(true);
   });
 
-  // Swipe down anywhere in the right half of the status-bar strip -> Control Center
+  // Swipe down on the right half of the status-bar strip -> Control Center
   const controlSwipe = Gesture.Pan().onEnd((e) => {
     if (e.translationY > 25) setControlOpen(true);
   });
+
+  const rows = chunk(apps, 4);
 
   return (
     <View style={styles.container}>
@@ -70,7 +79,7 @@ export default function HomeScreen() {
         <SafeAreaView style={styles.container}>
           <PhoneStatusBar />
 
-          {/* Invisible gesture strip: swipe-down or tap left = notifications, right = control center */}
+          {/* Invisible gesture strip: swipe-down (or tap) left = notifications, right = control center */}
           <View style={styles.gestureRow} pointerEvents="box-none">
             <GestureDetector gesture={notifSwipe}>
               <Pressable style={styles.gestureZone} onPress={() => setNotifOpen(true)} />
@@ -95,25 +104,39 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={onScrollEnd}
             scrollEnabled={!editing}
+            // Locks the gesture to one axis once it commits, so this
+            // horizontal pager and any vertical content never fight over the touch.
+            directionalLockEnabled
           >
+            {/*
+              This page used to be a numColumns FlatList. A FlatList (even a short,
+              non-scrolling one) still owns its own scroll responder, so a swipe that
+              started on empty grid space was being captured by IT instead of bubbling
+              up to this horizontal ScrollView -- that's why paging only ever worked
+              when your finger happened to land on an icon. Swapping it for a plain
+              View grid removes that competing responder entirely.
+            */}
             <View style={{ width }}>
-              <FlatList
-                data={apps}
-                keyExtractor={(item) => item.id}
-                numColumns={4}
-                columnWrapperStyle={styles.gridRow}
-                contentContainerStyle={styles.grid}
-                scrollEnabled={!editing}
-                renderItem={({ item }) => (
-                  <AppIcon
-                    app={item}
-                    editing={editing}
-                    onLongPress={() => setEditing(true)}
-                    onDelete={() => removeApp(item.id)}
-                    onPress={() => openApp(item)}
-                  />
-                )}
-              />
+              <View style={styles.grid}>
+                {rows.map((row, ri) => (
+                  <View key={ri} style={styles.gridRow}>
+                    {row.map((item) => (
+                      <AppIcon
+                        key={item.id}
+                        app={item}
+                        editing={editing}
+                        onLongPress={() => setEditing(true)}
+                        onDelete={() => removeApp(item.id)}
+                        onPress={(rect) => openApp(item, rect)}
+                      />
+                    ))}
+                    {row.length < 4 &&
+                      Array.from({ length: 4 - row.length }).map((_, i) => (
+                        <View key={`pad-${i}`} style={styles.padSlot} />
+                      ))}
+                  </View>
+                ))}
+              </View>
             </View>
             <View style={{ width }}>
               <AppLibrary apps={[...initialApps, ...dockApps]} onOpenApp={openApp} />
@@ -125,7 +148,9 @@ export default function HomeScreen() {
         </SafeAreaView>
       </Pressable>
 
-      {activeApp && <AppScreen app={activeApp} onClose={() => setActiveApp(null)} />}
+      {activeApp && (
+        <AppScreen app={activeApp.app} originRect={activeApp.rect} onClose={() => setActiveApp(null)} />
+      )}
       <NotificationCenter visible={notifOpen} onClose={() => setNotifOpen(false)} />
       <ControlCenter visible={controlOpen} onClose={() => setControlOpen(false)} />
     </View>
@@ -133,9 +158,7 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
+  container: { flex: 1 },
   gestureRow: {
     position: 'absolute',
     top: 0,
@@ -158,15 +181,8 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: 'rgba(255,255,255,0.2)',
   },
-  doneText: {
-    color: '#fff',
-    fontWeight: '600',
-  },
-  grid: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-  },
-  gridRow: {
-    justifyContent: 'space-between',
-  },
+  doneText: { color: '#fff', fontWeight: '600' },
+  grid: { paddingHorizontal: 16, paddingTop: 10 },
+  gridRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  padSlot: { width: 78 },
 });

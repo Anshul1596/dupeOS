@@ -1,11 +1,17 @@
 import React from 'react';
 import { StyleSheet, View, FlatList, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import AppIcon from './AppIcon';
+import AppIcon, { IconRect } from './AppIcon';
 import { AppItem } from '../data/apps';
 import { theme } from '../theme/theme';
 
-export default function AppLibrary({ apps, onOpenApp }: { apps: AppItem[]; onOpenApp: (app: AppItem) => void }) {
+export default function AppLibrary({
+  apps,
+  onOpenApp,
+}: {
+  apps: AppItem[];
+  onOpenApp: (app: AppItem, rect?: IconRect) => void;
+}) {
   return (
     <View style={styles.container}>
       <View style={styles.searchBar}>
@@ -29,7 +35,7 @@ export default function AppLibrary({ apps, onOpenApp }: { apps: AppItem[]; onOpe
             editing={false}
             onLongPress={() => {}}
             onDelete={() => {}}
-            onPress={() => onOpenApp(item)}
+            onPress={(rect) => onOpenApp(item, rect)}
           />
         )}
       />

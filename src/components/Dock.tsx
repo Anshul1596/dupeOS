@@ -1,11 +1,17 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import GlassCard from './GlassCard';
-import AppIcon from './AppIcon';
+import AppIcon, { IconRect } from './AppIcon';
 import { dockApps, AppItem } from '../data/apps';
 import { theme } from '../theme/theme';
 
-export default function Dock({ editing, onAppPress }: { editing: boolean; onAppPress?: (app: AppItem) => void }) {
+export default function Dock({
+  editing,
+  onAppPress,
+}: {
+  editing: boolean;
+  onAppPress?: (app: AppItem, rect?: IconRect) => void;
+}) {
   return (
     <GlassCard radius={theme.radius.dock} intensity={50} style={styles.dock}>
       <View style={styles.row}>
@@ -17,7 +23,7 @@ export default function Dock({ editing, onAppPress }: { editing: boolean; onAppP
               onLongPress={() => {}}
               onDelete={() => {}}
               hideLabel
-              onPress={() => onAppPress?.(app)}
+              onPress={(rect) => onAppPress?.(app, rect)}
             />
           </View>
         ))}

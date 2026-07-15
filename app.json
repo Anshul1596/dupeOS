@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "extra": {
+      "eas": {
+        "projectId": "adf0690d-ad56-451c-bf6b-95d40d08a59c"
+      }
+    },
+    "android": {
+      "package": "com.anshullsajwan.phonetestingwebsite"
+    }
+  }
+}
