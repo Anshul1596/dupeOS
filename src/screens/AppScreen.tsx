@@ -4,6 +4,7 @@ import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withTiming,
+  withSpring,
   runOnJS,
   interpolate,
 } from 'react-native-reanimated';
@@ -14,6 +15,8 @@ import { AppItem } from '../data/apps';
 import { IconRect } from '../components/AppIcon';
 import { appScreens } from '../apps';
 import { theme } from '../theme/theme';
+import { springs, transform } from '../motion/springs';
+import { haptics } from '../motion/haptics';
 
 const { width: SCREEN_W, height: SCREEN_H } = Dimensions.get('window');
 
@@ -48,12 +51,15 @@ export default function AppScreen({
   const dragY = useSharedValue(0);
 
   useEffect(() => {
-    progress.value = withTiming(1, { duration: 340 });
+    // App launch is a spring, not a timed zoom: the window grows out
+    // of the icon and settles like liquid glass.
+    haptics.thump();
+    progress.value = withSpring(1, springs.liquid);
   }, []);
 
   const closeAnimated = () => {
-    dragY.value = withTiming(0, { duration: 260 });
-    progress.value = withTiming(0, { duration: 260 }, (finished) => {
+    dragY.value = withSpring(0, springs.liquid);
+    progress.value = withSpring(0, springs.liquid, (finished) => {
       if (finished) runOnJS(onClose)();
     });
   };
@@ -66,7 +72,7 @@ export default function AppScreen({
       if (e.translationY > 120) {
         runOnJS(closeAnimated)();
       } else {
-        dragY.value = withTiming(0, { duration: 200 });
+        dragY.value = withSpring(0, springs.bouncy);
       }
     });
 
@@ -77,7 +83,8 @@ export default function AppScreen({
     const opacity = interpolate(progress.value, [0, 1], [0, 1]);
     return {
       opacity,
-      transform: [{ translateX: tx }, { translateY: ty + dragY.value }, { scale }],
+      borderRadius: interpolate(progress.value, [0, 1], [theme.radius.icon, 36]),
+      transform: transform([{ translateX: tx }, { translateY: ty + dragY.value }, { scale }]),
     };
   });
 

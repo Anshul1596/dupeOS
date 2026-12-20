@@ -1,61 +1,87 @@
-# dupeOS — iOS "Liquid Glass" Home Screen Simulator
+# dupeOS — iOS 26/27 Liquid Glass Home Screen Simulator
 
-A simulated iPhone home screen built with React Native + Expo + TypeScript, styled after iOS's glassy look — blurred translucent icons and dock, Control Center, Notification Center, and the classic long-press "jiggle mode" for rearranging/deleting apps.
+A simulated iPhone home screen built with React Native + Expo + TypeScript, rebuilt around iOS 26's **Liquid Glass** design language: translucent glass materials with specular edges, continuous ("squircle") corners, spring physics instead of timed animations, and haptics paired with motion.
 
-## Features
+## The 10 transitions
 
-- 17 simulated apps (Phone, Messages, Safari, Camera, Photos, Music, Maps, Weather, Clock, Calendar, Notes, Reminders, Mail, Health, Settings, App Store, and more)
-- Frosted-glass UI built on a reusable `GlassCard` component (BlurView + tint + hairline border)
-- Long-press jiggle/edit mode with delete badges, powered by Reanimated
-- Control Center and Notification Center overlays
-- Boot screen, app library, page dots, and a mock status bar
-- Central phone state via React Context (`PhoneContext`)
+The motion system implements ten high-craft micro-interactions as reusable primitives in `src/components/controls/`, wired into the real OS surfaces:
+
+| # | Transition | Where it lives |
+|---|---|---|
+| 01 | **Toggle squash** — knob stretches toward its destination, springs across | Settings switches, Control Center tiles |
+| 02 | **Hold to confirm** — fill sweeps while held, drains if released | Settings → Reset |
+| 03 | **Magnetic button** — control is attracted to your finger, springs back | Control Center tiles, flashlight, Music play, Done button |
+| 04 | **Tap pill glide** — glass pill springs between segments | Settings appearance, Weather cities, page dots |
+| 05 | **Skeleton handoff** — shimmer placeholder morphs into content | Photos library, Weather |
+| 06 | **Button to progress** — button morphs into its own progress, then "Open" | App Store "Get" |
+| 07 | **Origin-aware menu** — context menu grows out of the long-pressed icon | Home Screen long-press |
+| 08 | **Search expand** — compact glass pill springs open into a search field | App Library |
+| 09 | **Velocity tilt** — slider tooltip leans with drag velocity | Control Center brightness/volume |
+| 10 | **Liquid heart** — favourite fills like liquid rising in glass | Photos, Music |
+
+Plus the core iOS behaviours: app windows spring-zoom out of their icon (corner radius morphing icon → screen), long-press jiggle/edit mode, Control Center, Notification Center, App Library, dock, and boot screen.
+
+## Architecture
+
+```
+App.tsx                     entry point
+src/
+  motion/
+    springs.ts              shared spring configs (snappy/liquid/bouncy/gentle)
+                            — the whole OS moves like one material
+    haptics.ts              haptics vocabulary (tick/thump/select/success)
+  theme/theme.ts            iOS system colours, glass materials, type scale
+  components/
+    GlassCard.tsx           Liquid Glass material: blur + tint + specular
+                            gradient + bright top edge, continuous corners
+    controls/               the 10 transition primitives (above)
+    AppIcon, Dock, ControlCenter, NotificationCenter,
+    AppLibrary, GlassSlider (velocity tilt), PageDots, PhoneStatusBar
+  screens/                  BootScreen, HomeScreen, AppScreen (spring zoom)
+  apps/                     17 simulated app screens
+  state/PhoneContext.tsx    central phone state (toggles, notifications,
+                            photos, favourites, appearance, ...)
+  data/apps.ts              home-screen app catalogue
+```
+
+Design rules the codebase follows:
+
+- **Springs, not durations.** iOS animates with response/damping; every control pulls from `src/motion/springs.ts`.
+- **One material.** All surfaces are `GlassCard` (Liquid Glass) so tint, specular edge and corners stay consistent.
+- **Haptics with motion.** Toggles tick, menus thump, confirmations succeed — via `src/motion/haptics.ts`.
+- **Shared values over state.** Sliders and gestures run on Reanimated shared values, not React state round-trips.
 
 ## Tech stack
 
-React Native 0.81 · Expo SDK 54 · TypeScript · React Native Reanimated · Gesture Handler · expo-blur
-
-## Project structure
-
-```
-App.tsx                  entry point
-src/
-  apps/                  the 17 simulated app screens
-  components/            GlassCard, AppIcon, Dock, ControlCenter,
-                         NotificationCenter, PhoneStatusBar, PageDots, ...
-  screens/               BootScreen, HomeScreen, AppScreen
-  state/                 PhoneContext (central phone state)
-  data/                  sample app icon data
-  theme/                 colors, radii, spacing
-```
+React Native 0.81 · Expo SDK 54 · TypeScript · Reanimated 4 · Gesture Handler · expo-blur · expo-haptics
 
 ## Run it
 
 ```bash
 npm install
-npx expo install --fix   # snap Expo/RN packages to SDK 54 patch versions
 npx expo start
 ```
 
-Scan the QR code with the **Expo Go** app (iOS or Android), or press `i` / `a` for a simulator/emulator, or `w` for web. If `npx expo start` complains about a native module mismatch, run `npx expo-doctor`.
+Scan the QR code with the **Expo Go** app (iOS or Android), or press `i` / `a` for a simulator/emulator, or `w` for web.
+
+```bash
+npm run typecheck   # tsc --noEmit
+```
 
 ## How the glass effect works
 
-`GlassCard` layers three things over whatever is behind it:
+`GlassCard` layers four things over whatever is behind it:
 
 1. `expo-blur`'s `<BlurView>` — blurs the wallpaper behind the surface
-2. A soft white semi-transparent tint — gives the "milky" iOS look rather than plain frosted glass
-3. A 1px semi-transparent white border — mimics the light-catching edge highlight real glass has
+2. A soft white tint — the "milky" Liquid Glass body
+3. A specular gradient — bright along the top edge, fading down, like light catching the rim of real glass
+4. A hairline border, brighter on top — the glass edge highlight
 
-Every app icon and the dock use this same component, so the whole UI reads as one consistent material.
-
-## How jiggle mode works
-
-Long-press any icon (`AppIcon.tsx`) to flip `editing` to `true` in `HomeScreen`. While editing, every icon runs a looped Reanimated sequence rotating a couple of degrees left/right/back, each with a tiny random start delay so the whole grid doesn't move in perfect unison — that randomness is what sells the "alive" look on a real iPhone. A small gray "–" badge appears top-left of each icon to delete it. Tap "Done" or tap empty space to exit edit mode.
+Corners use `borderCurve: 'continuous'` for true iOS squircle geometry.
 
 ## Roadmap
 
-- Drag-and-drop reordering with `react-native-gesture-handler`
+- Drag-and-drop icon reordering with `react-native-gesture-handler`
 - Multiple home-screen pages with paging
-- Haptic feedback on long-press with `expo-haptics`
-- Tapping an icon opens a fuller simulated app experience
+- Lock screen with Liquid Glass clock and widgets
+- Dynamic Island-style live activities

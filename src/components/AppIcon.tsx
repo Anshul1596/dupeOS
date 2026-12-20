@@ -6,11 +6,14 @@ import Animated, {
   withRepeat,
   withSequence,
   withTiming,
+  withSpring,
   cancelAnimation,
 } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { theme } from '../theme/theme';
+import { springs, PRESS_SCALE, transform } from '../motion/springs';
+import { haptics } from '../motion/haptics';
 import { AppItem } from '../data/apps';
 
 export type IconRect = { x: number; y: number; width: number; height: number };
@@ -18,7 +21,7 @@ export type IconRect = { x: number; y: number; width: number; height: number };
 type Props = {
   app: AppItem;
   editing: boolean;
-  onLongPress: () => void;
+  onLongPress: (rect: IconRect) => void;
   onDelete: () => void;
   // Reports the icon's on-screen rect (measured at tap time) so the caller
   // can animate the app screen zooming in from this exact spot.
@@ -57,7 +60,7 @@ export default function AppIcon({ app, editing, onLongPress, onDelete, onPress, 
   }, [editing]);
 
   const jiggleStyle = useAnimatedStyle(() => ({
-    transform: [{ rotate: `${rotation.value}deg` }, { scale: pressScale.value }],
+    transform: transform([{ rotate: `${rotation.value}deg` }, { scale: pressScale.value }]),
   }));
 
   const handlePress = () => {
@@ -74,14 +77,20 @@ export default function AppIcon({ app, editing, onLongPress, onDelete, onPress, 
   return (
     <Pressable
       ref={wrapperRef}
-      onLongPress={onLongPress}
-      delayLongPress={350}
+      onLongPress={() => {
+        haptics.thump();
+        wrapperRef.current?.measureInWindow((x, y, width, height) => {
+          onLongPress({ x, y, width, height });
+        });
+      }}
+      delayLongPress={380}
       onPress={handlePress}
       onPressIn={() => {
-        pressScale.value = withTiming(0.92, { duration: 100 });
+        // Liquid Glass press: spring shrink, not a timed scale.
+        pressScale.value = withSpring(PRESS_SCALE, springs.stiff);
       }}
       onPressOut={() => {
-        pressScale.value = withTiming(1, { duration: 100 });
+        pressScale.value = withSpring(1, springs.bouncy);
       }}
       style={styles.wrapper}
     >
@@ -97,6 +106,11 @@ export default function AppIcon({ app, editing, onLongPress, onDelete, onPress, 
           end={{ x: 1, y: 1 }}
           style={styles.icon}
         >
+          <LinearGradient
+            colors={['rgba(255,255,255,0.45)', 'rgba(255,255,255,0)']}
+            style={styles.iconSheen}
+            pointerEvents="none"
+          />
           <Ionicons name={app.icon} size={28} color="#fff" />
         </LinearGradient>
       </Animated.View>
@@ -125,6 +139,18 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    borderTopColor: 'rgba(255,255,255,0.65)',
+    overflow: 'hidden',
+  },
+  iconSheen: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: '55%',
   },
   label: {
     color: theme.colors.text,

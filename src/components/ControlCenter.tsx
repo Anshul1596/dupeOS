@@ -1,10 +1,19 @@
 import React from 'react';
 import { StyleSheet, View, Text, Pressable } from 'react-native';
-import Animated, { SlideInDown, SlideOutDown, FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeOut,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
 import GlassCard from './GlassCard';
 import GlassSlider from './GlassSlider';
+import MagneticButton from './controls/MagneticButton';
 import { usePhone, ToggleKey } from '../state/PhoneContext';
+import { springs } from '../motion/springs';
+import { haptics } from '../motion/haptics';
 import { theme } from '../theme/theme';
 
 const TOGGLES: { key: ToggleKey; icon: keyof typeof Ionicons.glyphMap; label: string; on: string }[] = [
@@ -14,8 +23,68 @@ const TOGGLES: { key: ToggleKey; icon: keyof typeof Ionicons.glyphMap; label: st
   { key: 'dnd', icon: 'moon', label: 'Do Not Disturb', on: '#5E5CE6' },
 ];
 
+/**
+ * One Control Center toggle: magnetic attraction toward the finger
+ * (Transition 03) plus a squash-and-pop when its state flips
+ * (Transition 01's physics, applied to a tile).
+ */
+function ToggleTile({
+  icon,
+  label,
+  onColor,
+  active,
+  onPress,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  label: string;
+  onColor: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  const pop = useSharedValue(1);
+  const popStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: pop.value }],
+  }));
+
+  return (
+    <View style={styles.toggleWrap}>
+      <MagneticButton
+        onPress={() => {
+          pop.value = withSpring(0.88, springs.stiff, () => {
+            pop.value = withSpring(1, springs.bouncy);
+          });
+          haptics.tick();
+          onPress();
+        }}
+      >
+        <Animated.View style={popStyle}>
+          <GlassCard
+            radius={24}
+            tintColor={active ? onColor : undefined}
+            style={styles.toggleCard}
+          >
+            <View style={styles.toggleInner}>
+              <Ionicons name={icon} size={22} color="#fff" />
+            </View>
+          </GlassCard>
+        </Animated.View>
+      </MagneticButton>
+      <Text style={styles.toggleLabel}>{label}</Text>
+    </View>
+  );
+}
+
 export default function ControlCenter({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { toggles, toggle, brightness, setBrightness, volume, setVolume } = usePhone();
+  const panelY = useSharedValue(0);
+
+  React.useEffect(() => {
+    if (visible) panelY.value = withSpring(0, springs.liquid);
+  }, [visible, panelY]);
+
+  const panelStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: panelY.value }],
+  }));
 
   if (!visible) return null;
 
@@ -24,36 +93,42 @@ export default function ControlCenter({ visible, onClose }: { visible: boolean; 
       <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={StyleSheet.absoluteFill}>
         <Pressable style={styles.backdrop} onPress={onClose} />
       </Animated.View>
-      <Animated.View entering={SlideInDown.duration(280)} exiting={SlideOutDown.duration(220)} style={styles.panel}>
+      <Animated.View style={[styles.panel, panelStyle]}>
         <View style={styles.handle} />
         <View style={styles.toggleGrid}>
           {TOGGLES.map((t) => (
-            <Pressable key={t.key} onPress={() => toggle(t.key)} style={styles.toggleWrap}>
-              <GlassCard radius={20} style={[styles.toggleCard, toggles[t.key] && { backgroundColor: t.on }]}>
-                <View style={styles.toggleInner}>
-                  <Ionicons name={t.icon} size={22} color="#fff" />
-                </View>
-              </GlassCard>
-              <Text style={styles.toggleLabel}>{t.label}</Text>
-            </Pressable>
+            <ToggleTile
+              key={t.key}
+              icon={t.icon}
+              label={t.label}
+              onColor={t.on}
+              active={toggles[t.key]}
+              onPress={() => toggle(t.key)}
+            />
           ))}
         </View>
 
         <View style={styles.sliderRow}>
           <View style={styles.sliderCol}>
-            <GlassSlider value={brightness} onChange={setBrightness} icon="sunny" />
+            <GlassSlider value={brightness} onChange={setBrightness} icon="sunny" label="Brightness" />
             <Text style={styles.sliderLabel}>Brightness</Text>
           </View>
           <View style={styles.sliderCol}>
-            <GlassSlider value={volume} onChange={setVolume} icon="volume-high" />
+            <GlassSlider value={volume} onChange={setVolume} icon="volume-high" label="Volume" />
             <Text style={styles.sliderLabel}>Volume</Text>
           </View>
-          <Pressable onPress={() => toggle('flashlight')} style={styles.sliderCol}>
-            <GlassCard radius={20} style={[styles.flashCard, toggles.flashlight && { backgroundColor: '#F5C518' }]}>
-              <Ionicons name="flashlight" size={26} color="#fff" />
-            </GlassCard>
+          <View style={styles.sliderCol}>
+            <MagneticButton onPress={() => toggle('flashlight')}>
+              <GlassCard
+                radius={24}
+                tintColor={toggles.flashlight ? '#F5C518' : undefined}
+                style={styles.flashCard}
+              >
+                <Ionicons name="flashlight" size={26} color="#fff" />
+              </GlassCard>
+            </MagneticButton>
             <Text style={styles.sliderLabel}>Flashlight</Text>
-          </Pressable>
+          </View>
         </View>
       </Animated.View>
     </View>
@@ -67,8 +142,12 @@ const styles = StyleSheet.create({
     top: 60,
     right: 16,
     left: 16,
-    backgroundColor: 'rgba(30,25,45,0.55)',
-    borderRadius: 32,
+    backgroundColor: theme.colors.materialThick,
+    borderRadius: theme.radius.sheet,
+    borderCurve: 'continuous',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    borderTopColor: 'rgba(255,255,255,0.55)',
     padding: 16,
   },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.4)', alignSelf: 'center', marginBottom: 14 },

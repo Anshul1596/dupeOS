@@ -45,6 +45,14 @@ type PhoneContextType = {
   steps: number;
   addSteps: (n: number) => void;
 
+  appearance: 'auto' | 'light' | 'dark';
+  setAppearance: (v: 'auto' | 'light' | 'dark') => void;
+
+  favouritePhotos: string[];
+  toggleFavouritePhoto: (id: string) => void;
+  favouriteSong: boolean;
+  toggleFavouriteSong: () => void;
+
   weatherTemp: number;
   refreshWeather: () => void;
 };
@@ -156,6 +164,18 @@ export function PhoneProvider({ children }: { children: React.ReactNode }) {
     setReminders((prev) => prev.filter((r) => r.id !== id));
   }, []);
 
+  const [appearance, setAppearance] = useState<'auto' | 'light' | 'dark'>('dark');
+
+  const [favouritePhotos, setFavouritePhotos] = useState<string[]>([]);
+  const toggleFavouritePhoto = useCallback((id: string) => {
+    setFavouritePhotos((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  }, []);
+
+  const [favouriteSong, setFavouriteSong] = useState(false);
+  const toggleFavouriteSong = useCallback(() => setFavouriteSong((v) => !v), []);
+
   const [steps, setSteps] = useState(2481);
   const addSteps = useCallback((n: number) => setSteps((prev) => prev + n), []);
 
@@ -188,6 +208,12 @@ export function PhoneProvider({ children }: { children: React.ReactNode }) {
         deleteReminder,
         steps,
         addSteps,
+        appearance,
+        setAppearance,
+        favouritePhotos,
+        toggleFavouritePhoto,
+        favouriteSong,
+        toggleFavouriteSong,
         weatherTemp,
         refreshWeather,
       }}

@@ -19,6 +19,8 @@ import Dock from '../components/Dock';
 import AppLibrary from '../components/AppLibrary';
 import NotificationCenter from '../components/NotificationCenter';
 import ControlCenter from '../components/ControlCenter';
+import OriginMenu from '../components/controls/OriginMenu';
+import MagneticButton from '../components/controls/MagneticButton';
 import AppScreen from './AppScreen';
 import { apps as initialApps, dockApps, AppItem } from '../data/apps';
 import { theme } from '../theme/theme';
@@ -26,6 +28,7 @@ import { theme } from '../theme/theme';
 const { width } = Dimensions.get('window');
 
 type ActiveApp = { app: AppItem; rect?: IconRect };
+type MenuState = { app: AppItem; rect: IconRect };
 
 function chunk<T>(arr: T[], size: number): T[][] {
   const out: T[][] = [];
@@ -38,6 +41,7 @@ export default function HomeScreen() {
   const [editing, setEditing] = useState(false);
   const [page, setPage] = useState(0);
   const [activeApp, setActiveApp] = useState<ActiveApp | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   const [controlOpen, setControlOpen] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -49,6 +53,13 @@ export default function HomeScreen() {
   const openApp = (app: AppItem, rect?: IconRect) => {
     if (editing) return;
     setActiveApp({ app, rect });
+  };
+
+  // Long-press: iOS opens an origin-aware context menu growing out of
+  // the icon; jiggle/edit mode is one of its actions, not the default.
+  const onIconLongPress = (app: AppItem, rect: IconRect) => {
+    if (editing) return;
+    setMenu({ app, rect });
   };
 
   const onScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -79,7 +90,6 @@ export default function HomeScreen() {
         <SafeAreaView style={styles.container}>
           <PhoneStatusBar />
 
-          {/* Invisible gesture strip: swipe-down (or tap) left = notifications, right = control center */}
           <View style={styles.gestureRow} pointerEvents="box-none">
             <GestureDetector gesture={notifSwipe}>
               <Pressable style={styles.gestureZone} onPress={() => setNotifOpen(true)} />
@@ -91,9 +101,9 @@ export default function HomeScreen() {
 
           <View style={styles.header}>
             {editing && (
-              <Pressable onPress={() => setEditing(false)} style={styles.doneButton}>
+              <MagneticButton onPress={() => setEditing(false)} style={styles.doneButton}>
                 <Text style={styles.doneText}>Done</Text>
-              </Pressable>
+              </MagneticButton>
             )}
           </View>
 
@@ -104,18 +114,8 @@ export default function HomeScreen() {
             showsHorizontalScrollIndicator={false}
             onMomentumScrollEnd={onScrollEnd}
             scrollEnabled={!editing}
-            // Locks the gesture to one axis once it commits, so this
-            // horizontal pager and any vertical content never fight over the touch.
             directionalLockEnabled
           >
-            {/*
-              This page used to be a numColumns FlatList. A FlatList (even a short,
-              non-scrolling one) still owns its own scroll responder, so a swipe that
-              started on empty grid space was being captured by IT instead of bubbling
-              up to this horizontal ScrollView -- that's why paging only ever worked
-              when your finger happened to land on an icon. Swapping it for a plain
-              View grid removes that competing responder entirely.
-            */}
             <View style={{ width }}>
               <View style={styles.grid}>
                 {rows.map((row, ri) => (
@@ -125,7 +125,7 @@ export default function HomeScreen() {
                         key={item.id}
                         app={item}
                         editing={editing}
-                        onLongPress={() => setEditing(true)}
+                        onLongPress={(rect) => onIconLongPress(item, rect)}
                         onDelete={() => removeApp(item.id)}
                         onPress={(rect) => openApp(item, rect)}
                       />
@@ -150,6 +150,33 @@ export default function HomeScreen() {
 
       {activeApp && (
         <AppScreen app={activeApp.app} originRect={activeApp.rect} onClose={() => setActiveApp(null)} />
+      )}
+      {menu && (
+        <OriginMenu
+          origin={menu.rect}
+          onClose={() => setMenu(null)}
+          actions={[
+            {
+              id: 'open',
+              label: `Open ${menu.app.name}`,
+              icon: 'open-outline',
+              onPress: () => openApp(menu.app, menu.rect),
+            },
+            {
+              id: 'edit',
+              label: 'Edit Home Screen',
+              icon: 'create-outline',
+              onPress: () => setEditing(true),
+            },
+            {
+              id: 'remove',
+              label: 'Remove App',
+              icon: 'trash-outline',
+              destructive: true,
+              onPress: () => removeApp(menu.app.id),
+            },
+          ]}
+        />
       )}
       <NotificationCenter visible={notifOpen} onClose={() => setNotifOpen(false)} />
       <ControlCenter visible={controlOpen} onClose={() => setControlOpen(false)} />
@@ -176,10 +203,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   doneButton: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderCurve: 'continuous',
+    backgroundColor: 'rgba(255,255,255,0.22)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+    borderTopColor: 'rgba(255,255,255,0.65)',
   },
   doneText: { color: '#fff', fontWeight: '600' },
   grid: { paddingHorizontal: 16, paddingTop: 10 },

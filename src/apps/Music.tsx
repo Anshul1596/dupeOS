@@ -3,9 +3,13 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { theme } from '../theme/theme';
+import LiquidHeart from '../components/controls/LiquidHeart';
+import MagneticButton from '../components/controls/MagneticButton';
+import { usePhone } from '../state/PhoneContext';
 
 export default function Music() {
   const [playing, setPlaying] = useState(false);
+  const { favouriteSong, toggleFavouriteSong } = usePhone();
   const [progress, setProgress] = useState(0.2);
 
   useEffect(() => {
@@ -19,16 +23,21 @@ export default function Music() {
   return (
     <View style={{ flex: 1, paddingTop: 20, alignItems: 'center' }}>
       <LinearGradient colors={['#F87171', '#B91C1C']} style={styles.art} />
-      <Text style={styles.title}>Midnight Drive</Text>
-      <Text style={styles.artist}>Synth Wave</Text>
+      <View style={styles.titleRow}>
+        <View>
+          <Text style={styles.title}>Midnight Drive</Text>
+          <Text style={styles.artist}>Synth Wave</Text>
+        </View>
+        <LiquidHeart active={favouriteSong} onChange={toggleFavouriteSong} size={28} />
+      </View>
       <View style={styles.progressTrack}>
         <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
       </View>
       <View style={styles.controls}>
         <Ionicons name="play-skip-back" size={26} color="#fff" />
-        <Pressable onPress={() => setPlaying((p) => !p)} style={styles.playButton}>
+        <MagneticButton onPress={() => setPlaying((p) => !p)} style={styles.playButton}>
           <Ionicons name={playing ? 'pause' : 'play'} size={26} color="#fff" />
-        </Pressable>
+        </MagneticButton>
         <Ionicons name="play-skip-forward" size={26} color="#fff" />
       </View>
     </View>
@@ -36,7 +45,8 @@ export default function Music() {
 }
 
 const styles = StyleSheet.create({
-  art: { width: 220, height: 220, borderRadius: 20, marginBottom: 20 },
+  art: { width: 220, height: 220, borderRadius: 24, borderCurve: 'continuous', marginBottom: 20, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', borderTopColor: 'rgba(255,255,255,0.65)' },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', width: '100%', paddingHorizontal: 8 },
   title: { color: '#fff', fontSize: 18, fontWeight: '700' },
   artist: { color: theme.colors.textDim, marginBottom: 20 },
   progressTrack: { width: '100%', height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.2)', marginBottom: 24 },

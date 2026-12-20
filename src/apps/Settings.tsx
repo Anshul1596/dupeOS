@@ -1,7 +1,10 @@
-import React from 'react';
-import { StyleSheet, View, Text, Switch, ScrollView, Pressable } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View, Text, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import GlassCard from '../components/GlassCard';
+import SquashToggle from '../components/controls/SquashToggle';
+import SegmentedPill from '../components/controls/SegmentedPill';
+import HoldToConfirm from '../components/controls/HoldToConfirm';
 import { usePhone, ToggleKey } from '../state/PhoneContext';
 import { theme } from '../theme/theme';
 
@@ -12,50 +15,75 @@ const ROWS: { key: ToggleKey; icon: keyof typeof Ionicons.glyphMap; label: strin
   { key: 'dnd', icon: 'moon', label: 'Do Not Disturb', color: '#5E5CE6' },
 ];
 
+/**
+ * Settings, rebuilt on the dupeOS control primitives:
+ * squash toggles (01), gliding segmented pill (04) for appearance,
+ * and hold-to-confirm (02) for the destructive reset.
+ */
 export default function Settings() {
-  const { toggles, toggle, brightness, setBrightness } = usePhone();
+  const { toggles, toggle, appearance, setAppearance, clearNotifications } = usePhone();
+  const [resetDone, setResetDone] = useState(false);
 
   return (
     <ScrollView style={{ flex: 1, paddingTop: 10 }} showsVerticalScrollIndicator={false}>
-      <GlassCard radius={20} style={styles.card}>
+      <GlassCard radius={24} style={styles.card}>
         {ROWS.map((row, i) => (
           <View key={row.key} style={[styles.row, i !== ROWS.length - 1 && styles.divider]}>
             <View style={[styles.iconBadge, { backgroundColor: row.color }]}>
               <Ionicons name={row.icon} size={16} color="#fff" />
             </View>
             <Text style={styles.label}>{row.label}</Text>
-            <Switch
-              value={toggles[row.key]}
-              onValueChange={() => toggle(row.key)}
-              trackColor={{ true: '#34C759', false: 'rgba(255,255,255,0.2)' }}
-            />
+            <SquashToggle value={toggles[row.key]} onChange={() => toggle(row.key)} />
           </View>
         ))}
       </GlassCard>
 
-      <GlassCard radius={20} style={styles.card}>
-        <View style={styles.brightnessHeader}>
-          <Ionicons name="sunny" size={16} color="#fff" />
-          <Text style={styles.label}>Brightness — {Math.round(brightness * 100)}%</Text>
-        </View>
-        <View style={styles.brightnessBar}>
-          {[0.2, 0.4, 0.6, 0.8, 1].map((v) => (
-            <Pressable key={v} onPress={() => setBrightness(v)} style={{ marginRight: 6 }}>
-              <Ionicons name="ellipse" size={12} color={brightness >= v ? '#fff' : 'rgba(255,255,255,0.2)'} />
-            </Pressable>
-          ))}
-        </View>
+      <GlassCard radius={24} style={styles.card}>
+        <Text style={styles.sectionTitle}>Appearance</Text>
+        <SegmentedPill
+          options={[
+            { label: 'Light', value: 'light' },
+            { label: 'Dark', value: 'dark' },
+            { label: 'Auto', value: 'auto' },
+          ]}
+          value={appearance}
+          onChange={setAppearance}
+        />
+        <Text style={styles.footnote}>
+          Liquid Glass adapts its tint and specular edge to the appearance.
+        </Text>
+      </GlassCard>
+
+      <GlassCard radius={24} style={styles.card}>
+        <Text style={styles.sectionTitle}>Reset</Text>
+        <HoldToConfirm
+          label={resetDone ? 'Notifications cleared' : 'Hold to clear notifications'}
+          icon="trash-outline"
+          onConfirm={() => {
+            clearNotifications();
+            setResetDone(true);
+          }}
+        />
+        <Text style={styles.footnote}>Destructive actions need a hold, not a tap.</Text>
       </GlassCard>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { padding: 8, marginBottom: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 8 },
-  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(255,255,255,0.15)' },
-  iconBadge: { width: 26, height: 26, borderRadius: 7, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
-  label: { color: '#fff', flex: 1, fontSize: 15 },
-  brightnessHeader: { flexDirection: 'row', alignItems: 'center', padding: 8, marginBottom: 8 },
-  brightnessBar: { flexDirection: 'row', paddingHorizontal: 8, paddingBottom: 8 },
+  card: { padding: 14, marginBottom: 16 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 4 },
+  divider: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: theme.colors.separator },
+  iconBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    borderCurve: 'continuous',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  label: { color: '#fff', flex: 1, fontSize: 16 },
+  sectionTitle: { color: '#fff', fontSize: 16, fontWeight: '600', marginBottom: 12 },
+  footnote: { color: theme.colors.textDim, fontSize: 12, marginTop: 10 },
 });

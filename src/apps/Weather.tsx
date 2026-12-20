@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, View, Text, Pressable, ActivityIndicator } from 'react-native';
+import { StyleSheet, View, Text, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import GlassCard from '../components/GlassCard';
 import { theme } from '../theme/theme';
+import SegmentedPill from '../components/controls/SegmentedPill';
+import { SkeletonBlock, SkeletonHandoff } from '../components/controls/Skeleton';
 
 // Open-Meteo: free, no API key required.
 const LOCATIONS = [
@@ -71,30 +73,39 @@ export default function Weather() {
       <GlassCard radius={26} style={styles.card}>
         <Text style={styles.city}>{location.name}</Text>
 
-        {loading && <ActivityIndicator color="#fff" style={{ marginVertical: 24 }} />}
-
-        {!loading && error && <Text style={styles.condition}>Couldn't reach the weather service</Text>}
-
-        {!loading && !error && data && condition && (
-          <>
-            <Ionicons name={condition.icon} size={56} color="#fff" style={{ marginVertical: 12 }} />
-            <Text style={styles.temp}>{data.temp}°C</Text>
-            <Text style={styles.condition}>{condition.label}</Text>
-            <Text style={styles.wind}>Wind {data.wind} km/h</Text>
-          </>
-        )}
+        <SkeletonHandoff
+          loading={loading}
+          skeleton={
+            <View style={{ alignItems: 'center', marginVertical: 12 }}>
+              <SkeletonBlock radius={28} style={{ width: 56, height: 56, marginBottom: 14 }} />
+              <SkeletonBlock radius={12} style={{ width: 110, height: 44, marginBottom: 10 }} />
+              <SkeletonBlock radius={8} style={{ width: 90, height: 16 }} />
+            </View>
+          }
+        >
+          {error || !data || !condition ? (
+            <Text style={styles.condition}>Couldn't reach the weather service</Text>
+          ) : (
+            <View style={{ alignItems: 'center' }}>
+              <Ionicons name={condition.icon} size={56} color="#fff" style={{ marginVertical: 12 }} />
+              <Text style={styles.temp}>{data.temp}°C</Text>
+              <Text style={styles.condition}>{condition.label}</Text>
+              <Text style={styles.wind}>Wind {data.wind} km/h</Text>
+            </View>
+          )}
+        </SkeletonHandoff>
 
         <Pressable style={styles.refreshButton} onPress={fetchWeather}>
           <Ionicons name="refresh" size={16} color="#fff" />
           <Text style={styles.refreshText}>Refresh</Text>
         </Pressable>
 
-        <View style={styles.cityRow}>
-          {LOCATIONS.map((loc, i) => (
-            <Pressable key={loc.name} onPress={() => setLocationIndex(i)} style={styles.cityChip}>
-              <Text style={[styles.cityChipText, i === locationIndex && styles.cityChipActive]}>{loc.name}</Text>
-            </Pressable>
-          ))}
+        <View style={{ alignSelf: 'stretch' }}>
+          <SegmentedPill
+            options={LOCATIONS.map((loc) => ({ label: loc.name, value: loc.name }))}
+            value={location.name}
+            onChange={(name) => setLocationIndex(LOCATIONS.findIndex((l) => l.name === name))}
+          />
         </View>
       </GlassCard>
     </View>

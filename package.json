@@ -1,17 +1,19 @@
 {
-  "name": "phone-testing-website",
-  "version": "1.0.0",
+  "name": "dupeos",
+  "version": "3.0.0",
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
     "ios": "expo start --ios",
-    "web": "expo start --web"
+    "web": "expo start --web",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.2",
     "expo": "^54.0.0",
     "expo-blur": "~15.0.7",
+    "expo-haptics": "~15.0.8",
     "expo-linear-gradient": "~15.0.7",
     "expo-status-bar": "~3.0.8",
     "react": "19.1.0",
@@ -30,5 +32,6 @@
     "babel-preset-expo": "~54.0.0",
     "typescript": "~5.9.2"
   },
-  "private": true
+  "private": true,
+  "description": "iOS 26/27 Liquid Glass home-screen simulator \u2014 React Native + Expo + TypeScript"
 }
